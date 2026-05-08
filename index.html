@@ -1,0 +1,1162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>LeafScan — Rose Disease Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #0a0f0a;
+    --surface: #111a11;
+    --surface2: #162016;
+    --border: #1f2d1f;
+    --border-bright: #2d442d;
+    --text: #e8f0e8;
+    --text-muted: #6b856b;
+    --text-dim: #3d553d;
+    --green: #4ade80;
+    --green-glow: rgba(74, 222, 128, 0.15);
+    --yellow: #fbbf24;
+    --yellow-glow: rgba(251, 191, 36, 0.15);
+    --red: #f87171;
+    --red-glow: rgba(248, 113, 113, 0.15);
+    --accent: #86efac;
+    --scan-color: var(--green);
+    --scan-glow: var(--green-glow);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { font-size: 16px; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Instrument Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grain overlay */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 1000; opacity: 0.4;
+  }
+
+  /* ── Layout ───────────────────────────────────── */
+  .shell {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 24px;
+  }
+
+  /* ── Header ───────────────────────────────────── */
+  header {
+    padding: 28px 0 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .logo-group {
+    display: flex; align-items: center; gap: 14px;
+  }
+
+  .logo-icon {
+    width: 40px; height: 40px;
+    background: var(--surface2);
+    border: 1px solid var(--border-bright);
+    border-radius: 10px;
+    display: grid; place-items: center;
+    font-size: 20px;
+  }
+
+  .logo-text {
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.5rem;
+    letter-spacing: -0.02em;
+  }
+
+  .logo-text span { color: var(--accent); }
+
+  .logo-sub {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-family: 'DM Mono', monospace;
+  }
+
+  .header-right {
+    display: flex; align-items: center; gap: 20px;
+  }
+
+  .scan-counter {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+  }
+
+  .scan-counter strong {
+    color: var(--accent);
+    font-size: 1rem;
+  }
+
+  /* ── Status badge ─────────────────────────────── */
+  .status-pill {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    border: 1px solid var(--border-bright);
+    background: var(--surface);
+    transition: all 0.4s ease;
+  }
+
+  .status-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    transition: all 0.4s ease;
+  }
+
+  .status-pill.idle .status-dot { background: var(--text-dim); }
+  .status-pill.scanning .status-dot {
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+    animation: pulse-dot 1s ease-in-out infinite;
+  }
+  .status-pill.triggered .status-dot {
+    background: var(--yellow);
+    box-shadow: 0 0 10px var(--yellow);
+    animation: pulse-dot 0.4s ease-in-out infinite;
+  }
+  .status-pill.result .status-dot {
+    background: var(--scan-color);
+    box-shadow: 0 0 10px var(--scan-color);
+  }
+  .status-pill.error .status-dot {
+    background: var(--red);
+    box-shadow: 0 0 8px var(--red);
+    animation: pulse-dot 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.7); }
+  }
+
+  /* ── Main grid ────────────────────────────────── */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    gap: 20px;
+    padding: 24px 0;
+    align-items: start;
+  }
+
+  @media (max-width: 900px) {
+    .main-grid { grid-template-columns: 1fr; }
+  }
+
+  /* ── Card base ────────────────────────────────── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  .card-header {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+
+  .card-title {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  /* ── Camera feed ──────────────────────────────── */
+  .camera-card { }
+
+  .camera-viewport {
+    position: relative;
+    aspect-ratio: 4/3;
+    background: var(--bg);
+    overflow: hidden;
+  }
+
+  .camera-viewport img {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: opacity 0.3s ease;
+  }
+
+  .camera-viewport .placeholder {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 12px;
+    color: var(--text-dim);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.8rem;
+  }
+
+  .camera-viewport .placeholder svg { opacity: 0.3; }
+
+  /* Scan overlay lines */
+  .scan-overlay {
+    position: absolute; inset: 0;
+    pointer-events: none;
+    display: none;
+  }
+
+  .scan-overlay.active { display: block; }
+
+  .scan-line {
+    position: absolute;
+    left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--green), transparent);
+    box-shadow: 0 0 12px var(--green);
+    animation: scan-sweep 1.5s ease-in-out infinite;
+    opacity: 0.7;
+  }
+
+  @keyframes scan-sweep {
+    0% { top: 0%; opacity: 0; }
+    10% { opacity: 0.7; }
+    90% { opacity: 0.7; }
+    100% { top: 100%; opacity: 0; }
+  }
+
+  /* Corner brackets */
+  .bracket {
+    position: absolute;
+    width: 28px; height: 28px;
+    border-color: var(--green);
+    border-style: solid;
+    opacity: 0.6;
+    transition: opacity 0.3s;
+  }
+  .bracket.tl { top: 16px; left: 16px; border-width: 2px 0 0 2px; }
+  .bracket.tr { top: 16px; right: 16px; border-width: 2px 2px 0 0; }
+  .bracket.bl { bottom: 16px; left: 16px; border-width: 0 0 2px 2px; }
+  .bracket.br { bottom: 16px; right: 16px; border-width: 0 2px 2px 0; }
+
+  .camera-viewport:not(:has(img[src])) .bracket { opacity: 0; }
+
+  /* Flash effect */
+  .flash-overlay {
+    position: absolute; inset: 0;
+    background: white;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.05s ease;
+  }
+  .flash-overlay.flash {
+    animation: camera-flash 0.4s ease forwards;
+  }
+  @keyframes camera-flash {
+    0% { opacity: 0.9; }
+    100% { opacity: 0; }
+  }
+
+  .camera-timestamp {
+    padding: 12px 20px;
+    display: flex; align-items: center; justify-content: space-between;
+    border-top: 1px solid var(--border);
+  }
+
+  .timestamp-text {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+  }
+
+  .distance-badge {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.75rem;
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: var(--surface2);
+    border: 1px solid var(--border-bright);
+    color: var(--text-muted);
+    transition: all 0.3s ease;
+  }
+
+  .distance-badge.near {
+    background: rgba(251, 191, 36, 0.1);
+    border-color: var(--yellow);
+    color: var(--yellow);
+  }
+
+  /* ── Result panel ─────────────────────────────── */
+  .result-card { }
+
+  .result-body { padding: 20px; }
+
+  /* Idle state */
+  .result-idle {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    min-height: 240px;
+    gap: 12px;
+    text-align: center;
+  }
+
+  .result-idle-icon { font-size: 48px; opacity: 0.2; }
+
+  .result-idle p {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.78rem;
+    color: var(--text-dim);
+    max-width: 200px;
+    line-height: 1.6;
+  }
+
+  /* Result content */
+  .result-content { display: none; }
+  .result-content.visible { display: block; animation: fade-rise 0.5s ease forwards; }
+
+  @keyframes fade-rise {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Severity indicator bar */
+  .severity-bar {
+    height: 3px;
+    border-radius: 2px;
+    margin-bottom: 20px;
+    transition: background 0.5s ease;
+  }
+
+  .prediction-block {
+    margin-bottom: 16px;
+  }
+
+  .prediction-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+
+  .prediction-name {
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.6rem;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    transition: color 0.4s ease;
+  }
+
+  .confidence-row {
+    display: flex; align-items: center; gap: 10px;
+    margin-top: 8px;
+  }
+
+  .confidence-bar-wrap {
+    flex: 1;
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .confidence-bar-fill {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 0.8s cubic-bezier(0.16, 1, 0.3, 1), background 0.4s ease;
+  }
+
+  .confidence-value {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.8rem;
+    color: var(--accent);
+    min-width: 44px;
+    text-align: right;
+  }
+
+  /* Info boxes */
+  .info-grid {
+    display: grid; grid-template-columns: 1fr;
+    gap: 10px;
+    margin: 16px 0;
+  }
+
+  .info-box {
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+  }
+
+  .info-box-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text-muted);
+    margin-bottom: 5px;
+  }
+
+  .info-box-text {
+    font-size: 0.85rem;
+    line-height: 1.5;
+    color: var(--text);
+  }
+
+  /* Top-K breakdown */
+  .topk-section { margin-top: 16px; }
+
+  .topk-title {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+  }
+
+  .topk-item {
+    display: flex; align-items: center; gap: 10px;
+    margin-bottom: 8px;
+  }
+
+  .topk-name {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    min-width: 130px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .topk-name.active { color: var(--text); font-weight: 600; }
+
+  .topk-bar-wrap {
+    flex: 1;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .topk-bar-fill {
+    height: 100%;
+    background: var(--border-bright);
+    border-radius: 2px;
+    transition: width 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .topk-bar-fill.active { background: var(--scan-color); }
+
+  .topk-pct {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    min-width: 42px;
+    text-align: right;
+  }
+
+  .topk-pct.active { color: var(--scan-color); }
+
+  /* ── Sensor strip ─────────────────────────────── */
+  .sensor-strip {
+    margin-top: 20px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+
+  .sensor-tile {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+
+  .sensor-tile-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    margin-bottom: 6px;
+  }
+
+  .sensor-tile-value {
+    font-family: 'DM Mono', monospace;
+    font-size: 1.1rem;
+    color: var(--text);
+    transition: color 0.3s ease;
+  }
+
+  /* ── History strip ────────────────────────────── */
+  .history-section {
+    margin-top: 20px;
+  }
+
+  .history-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 12px;
+  }
+
+  .history-title {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+  }
+
+  .history-clear {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.68rem;
+    color: var(--text-dim);
+    background: none; border: none;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    transition: color 0.2s;
+  }
+
+  .history-clear:hover { color: var(--text-muted); }
+
+  .history-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+    gap: 8px;
+  }
+
+  .history-thumb {
+    position: relative;
+    aspect-ratio: 1;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: border-color 0.2s, transform 0.2s;
+  }
+
+  .history-thumb:hover { border-color: var(--border-bright); transform: scale(1.04); }
+
+  .history-thumb img {
+    width: 100%; height: 100%;
+    object-fit: cover; display: block;
+  }
+
+  .history-thumb-badge {
+    position: absolute;
+    bottom: 4px; left: 4px; right: 4px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.58rem;
+    text-align: center;
+    padding: 2px 4px;
+    border-radius: 4px;
+    background: rgba(0,0,0,0.75);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .history-thumb-badge.healthy { color: var(--green); }
+  .history-thumb-badge.warning { color: var(--yellow); }
+  .history-thumb-badge.critical { color: var(--red); }
+
+  /* ── Connection config ────────────────────────── */
+  .config-bar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 18px;
+    margin-bottom: 20px;
+    display: flex; align-items: center; gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .config-bar label {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+
+  .config-input {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.82rem;
+    background: var(--bg);
+    border: 1px solid var(--border-bright);
+    border-radius: 7px;
+    padding: 7px 12px;
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.2s;
+    width: 160px;
+  }
+
+  .config-input:focus { border-color: var(--accent); }
+
+  .config-btn {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 8px 18px;
+    border-radius: 8px;
+    border: 1px solid var(--border-bright);
+    background: var(--surface2);
+    color: var(--text);
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+
+  .config-btn:hover { background: var(--border-bright); }
+
+  .config-btn.active {
+    background: var(--green-glow);
+    border-color: var(--green);
+    color: var(--green);
+  }
+
+  .config-btn.stop {
+    background: var(--red-glow);
+    border-color: var(--red);
+    color: var(--red);
+  }
+
+  /* ── Toast ────────────────────────────────────── */
+  .toast-area {
+    position: fixed;
+    bottom: 24px; right: 24px;
+    z-index: 500;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+
+  .toast {
+    background: var(--surface2);
+    border: 1px solid var(--border-bright);
+    border-radius: 10px;
+    padding: 12px 18px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.78rem;
+    color: var(--text);
+    animation: toast-in 0.3s ease forwards;
+    max-width: 320px;
+  }
+
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── Triggered animation ─────────────────────── */
+  @keyframes triggered-glow {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0); }
+    50% { box-shadow: 0 0 30px 8px rgba(251, 191, 36, 0.2); }
+  }
+
+  .camera-viewport.triggered { animation: triggered-glow 0.6s ease 2; }
+
+  /* ── Scrollbar ───────────────────────────────── */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border-bright); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <!-- Header -->
+  <header>
+    <div class="logo-group">
+      <div class="logo-icon">🌿</div>
+      <div>
+        <div class="logo-text">Leaf<span>Scan</span></div>
+        <div class="logo-sub">Rose Disease Monitor</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="scan-counter">
+        Scans: <strong id="scan-count">0</strong>
+      </div>
+      <div class="status-pill idle" id="status-pill">
+        <div class="status-dot"></div>
+        <span id="status-text">Idle</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Config bar -->
+  <div style="margin-top: 20px;">
+    <div class="config-bar">
+      <label>Server</label>
+      <input class="config-input" type="text" id="server-ip" value="http://localhost:5000" placeholder="http://localhost:5000"/>
+      <label>Poll</label>
+      <input class="config-input" type="number" id="poll-interval" value="500" min="200" max="5000" style="width:80px"/> <span style="font-family:'DM Mono',monospace;font-size:0.72rem;color:var(--text-muted)">ms</span>
+      <button class="config-btn" id="toggle-btn" onclick="togglePolling()">▶ Start</button>
+    </div>
+  </div>
+
+  <!-- Main grid -->
+  <div class="main-grid">
+    <!-- Left: Camera + history -->
+    <div>
+      <div class="card camera-card">
+        <div class="card-header">
+          <span class="card-title">Camera Feed</span>
+          <span class="distance-badge" id="dist-badge">— cm</span>
+        </div>
+        <div class="camera-viewport" id="camera-viewport">
+          <div class="placeholder" id="cam-placeholder">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
+              <rect x="2" y="7" width="20" height="14" rx="2"/><circle cx="12" cy="14" r="4"/>
+              <path d="M16 7l-1.5-3h-5L8 7"/>
+            </svg>
+            <p>Waiting for<br/>ultrasonic trigger…</p>
+          </div>
+          <img id="capture-img" src="" alt="Capture" style="display:none;"/>
+          <div class="scan-overlay" id="scan-overlay">
+            <div class="scan-line"></div>
+          </div>
+          <div class="bracket tl"></div>
+          <div class="bracket tr"></div>
+          <div class="bracket bl"></div>
+          <div class="bracket br"></div>
+          <div class="flash-overlay" id="flash-overlay"></div>
+        </div>
+        <div class="camera-timestamp">
+          <span class="timestamp-text" id="capture-ts">—</span>
+          <span style="font-family:'DM Mono',monospace;font-size:0.7rem;color:var(--text-dim)" id="saved-path"></span>
+        </div>
+      </div>
+
+      <!-- Sensor tiles -->
+      <div class="sensor-strip">
+        <div class="sensor-tile">
+          <div class="sensor-tile-label">Distance</div>
+          <div class="sensor-tile-value" id="tile-dist">— cm</div>
+        </div>
+        <div class="sensor-tile">
+          <div class="sensor-tile-label">Trigger</div>
+          <div class="sensor-tile-value" id="tile-trigger" style="color:var(--text-dim)">—</div>
+        </div>
+        <div class="sensor-tile">
+          <div class="sensor-tile-label">Last Scan</div>
+          <div class="sensor-tile-value" id="tile-time" style="font-size:0.8rem">—</div>
+        </div>
+      </div>
+
+      <!-- Environment tiles -->
+      <div class="sensor-strip" style="margin-top:12px;">
+        <div class="sensor-tile">
+          <div class="sensor-tile-label">&#127777; Temperature</div>
+          <div class="sensor-tile-value" id="tile-temp">— °C</div>
+        </div>
+        <div class="sensor-tile">
+          <div class="sensor-tile-label">&#128167; Humidity</div>
+          <div class="sensor-tile-value" id="tile-humidity">— %</div>
+        </div>
+        <div class="sensor-tile">
+          <div class="sensor-tile-label">&#9728; Light</div>
+          <div class="sensor-tile-value" id="tile-light">— %</div>
+        </div>
+      </div>
+
+      <!-- History -->
+      <div class="history-section">
+        <div class="history-header">
+          <span class="history-title">History</span>
+          <button class="history-clear" onclick="clearHistory()">Clear</button>
+        </div>
+        <div class="history-grid" id="history-grid">
+          <!-- filled dynamically -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Result -->
+    <div class="card result-card">
+      <div class="card-header">
+        <span class="card-title">Diagnosis</span>
+        <span style="font-family:'DM Mono',monospace;font-size:0.68rem;color:var(--text-dim)" id="result-idx"></span>
+      </div>
+      <div class="result-body">
+
+        <div class="result-idle" id="result-idle">
+          <div class="result-idle-icon">🌹</div>
+          <p>Hold a rose leaf within 5 cm of the sensor to begin scanning</p>
+        </div>
+
+        <div class="result-content" id="result-content">
+          <div class="severity-bar" id="severity-bar"></div>
+
+          <div class="prediction-block">
+            <div class="prediction-label">Detected Condition</div>
+            <div class="prediction-name" id="pred-name">—</div>
+            <div class="confidence-row">
+              <div class="confidence-bar-wrap">
+                <div class="confidence-bar-fill" id="conf-bar" style="width:0%"></div>
+              </div>
+              <div class="confidence-value" id="conf-value">—</div>
+            </div>
+          </div>
+
+          <div class="info-grid">
+            <div class="info-box">
+              <div class="info-box-label">Symptom</div>
+              <div class="info-box-text" id="info-symptom">—</div>
+            </div>
+            <div class="info-box">
+              <div class="info-box-label">Recommended Action</div>
+              <div class="info-box-text" id="info-action">—</div>
+            </div>
+          </div>
+
+          <div class="topk-section">
+            <div class="topk-title">All Classes</div>
+            <div id="topk-list"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast area -->
+<div class="toast-area" id="toast-area"></div>
+
+<script>
+  // ── State ──────────────────────────────────────────────────────────────────
+  let polling = false;
+  let pollTimer = null;
+  let cooldownUntil = 0;
+  const COOLDOWN_MS = 2500;
+
+  let history = [];
+  let scanCount = 0;
+  let lastCaptureTime = null;
+
+  // ── DOM ────────────────────────────────────────────────────────────────────
+  const statusPill   = document.getElementById('status-pill');
+  const statusText   = document.getElementById('status-text');
+  const scanCountEl  = document.getElementById('scan-count');
+  const distBadge    = document.getElementById('dist-badge');
+  const tileDist     = document.getElementById('tile-dist');
+  const tileTrigger  = document.getElementById('tile-trigger');
+  const tileTime     = document.getElementById('tile-time');
+  const captureImg   = document.getElementById('capture-img');
+  const camPlaceholder = document.getElementById('cam-placeholder');
+  const captureTs    = document.getElementById('capture-ts');
+  const savedPath    = document.getElementById('saved-path');
+  const cameraVP     = document.getElementById('camera-viewport');
+  const flashOverlay = document.getElementById('flash-overlay');
+  const scanOverlay  = document.getElementById('scan-overlay');
+  const toggleBtn    = document.getElementById('toggle-btn');
+  const tileTemp     = document.getElementById('tile-temp');
+  const tileHumidity = document.getElementById('tile-humidity');
+  const tileLight    = document.getElementById('tile-light');
+  const resultIdle   = document.getElementById('result-idle');
+  const resultContent= document.getElementById('result-content');
+  const resultIdx    = document.getElementById('result-idx');
+  const predName     = document.getElementById('pred-name');
+  const confBar      = document.getElementById('conf-bar');
+  const confValue    = document.getElementById('conf-value');
+  const infoSymptom  = document.getElementById('info-symptom');
+  const infoAction   = document.getElementById('info-action');
+  const severityBar  = document.getElementById('severity-bar');
+  const topkList     = document.getElementById('topk-list');
+  const historyGrid  = document.getElementById('history-grid');
+
+  function getServerBase() {
+    return document.getElementById('server-ip').value.replace(/\/$/, '');
+  }
+
+  // ── Status helpers ─────────────────────────────────────────────────────────
+  function setStatus(state, label) {
+    statusPill.className = 'status-pill ' + state;
+    statusText.textContent = label;
+  }
+
+  function toast(msg, duration = 3000) {
+    const t = document.createElement('div');
+    t.className = 'toast';
+    t.textContent = msg;
+    document.getElementById('toast-area').appendChild(t);
+    setTimeout(() => t.remove(), duration);
+  }
+
+  // ── Toggle polling ─────────────────────────────────────────────────────────
+  function togglePolling() {
+    if (polling) {
+      stopPolling();
+    } else {
+      startPolling();
+    }
+  }
+
+  function startPolling() {
+    polling = true;
+    toggleBtn.textContent = '■ Stop';
+    toggleBtn.className = 'config-btn stop';
+    setStatus('scanning', 'Scanning');
+    scanOverlay.classList.add('active');
+    poll();
+  }
+
+  function stopPolling() {
+    polling = false;
+    clearTimeout(pollTimer);
+    toggleBtn.textContent = '▶ Start';
+    toggleBtn.className = 'config-btn';
+    setStatus('idle', 'Idle');
+    scanOverlay.classList.remove('active');
+    distBadge.className = 'distance-badge';
+    distBadge.textContent = '— cm';
+    tileDist.textContent = '— cm';
+    tileTrigger.textContent = '—';
+    tileTrigger.style.color = 'var(--text-dim)';
+  }
+
+  // ── Main poll loop ─────────────────────────────────────────────────────────
+  async function poll() {
+    if (!polling) return;
+
+    const interval = parseInt(document.getElementById('poll-interval').value) || 500;
+
+    try {
+      const res = await fetch(getServerBase() + '/api/distance', { signal: AbortSignal.timeout(4000) });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+
+      const dist = data.distance_cm;
+      const triggered = data.triggered;
+
+      // Update distance display
+      const distStr = dist < 0 ? 'Out of range' : dist.toFixed(1) + ' cm';
+      distBadge.textContent = distStr;
+      tileDist.textContent = distStr;
+
+      if (dist >= 0 && dist < 8) {
+        distBadge.className = 'distance-badge near';
+      } else {
+        distBadge.className = 'distance-badge';
+      }
+
+      if (triggered) {
+        tileTrigger.textContent = 'YES';
+        tileTrigger.style.color = 'var(--yellow)';
+      } else {
+        tileTrigger.textContent = 'no';
+        tileTrigger.style.color = 'var(--text-dim)';
+      }
+
+      // Cooldown check & capture
+      if (triggered && Date.now() > cooldownUntil) {
+        cooldownUntil = Date.now() + COOLDOWN_MS;
+        await doCapture();
+      } else if (polling) {
+        setStatus('scanning', 'Scanning');
+      }
+
+    } catch (err) {
+      setStatus('error', 'No connection');
+      console.warn('Poll error:', err.message);
+    }
+
+    if (polling) {
+      pollTimer = setTimeout(poll, interval);
+    }
+  }
+
+  // ── Capture + inference ────────────────────────────────────────────────────
+  async function doCapture() {
+    setStatus('triggered', 'Triggered!');
+    cameraVP.classList.add('triggered');
+    setTimeout(() => cameraVP.classList.remove('triggered'), 1200);
+
+    try {
+      const res = await fetch(getServerBase() + '/api/capture', { signal: AbortSignal.timeout(10000) });
+      if (!res.ok) throw new Error('Capture HTTP ' + res.status);
+      const data = await res.json();
+
+      if (data.error) throw new Error(data.error);
+
+      // Flash
+      flashOverlay.classList.add('flash');
+      setTimeout(() => flashOverlay.classList.remove('flash'), 400);
+
+      // Show image
+      camPlaceholder.style.display = 'none';
+      captureImg.src = 'data:image/jpeg;base64,' + data.image_b64;
+      captureImg.style.display = 'block';
+
+      // Timestamp
+      const ts = new Date(data.timestamp);
+      captureTs.textContent = ts.toLocaleTimeString();
+      savedPath.textContent = '';
+
+      tileTime.textContent = ts.toLocaleTimeString();
+
+      // Increment scan count
+      scanCount++;
+      scanCountEl.textContent = scanCount;
+      resultIdx.textContent = '#' + scanCount;
+
+      // Update result panel
+      showResult(data);
+
+      // Add to history
+      addToHistory(data);
+
+      setStatus('result', 'Result Ready');
+
+      toast('🌿 ' + data.prediction + ' — ' + data.confidence + '%');
+
+    } catch (err) {
+      setStatus('error', 'Capture Failed');
+      toast('⚠ ' + err.message);
+      console.error('Capture error:', err);
+    }
+  }
+
+  // ── Result display ─────────────────────────────────────────────────────────
+  function showResult(data) {
+    resultIdle.style.display = 'none';
+    resultContent.style.display = 'block';
+    resultContent.classList.remove('visible');
+    void resultContent.offsetWidth; // reflow
+    resultContent.classList.add('visible');
+
+    const color = data.color || '#4ade80';
+    const severity = data.severity || 'healthy';
+
+    // Update CSS vars for scan color
+    document.documentElement.style.setProperty('--scan-color', color);
+    document.documentElement.style.setProperty('--scan-glow', hexToRgba(color, 0.15));
+
+    // Severity bar
+    severityBar.style.background = color;
+    severityBar.style.boxShadow = `0 0 8px ${color}`;
+
+    // Prediction name
+    predName.textContent = data.prediction;
+    predName.style.color = color;
+
+    // Confidence
+    setTimeout(() => {
+      confBar.style.width = data.confidence + '%';
+      confBar.style.background = color;
+    }, 100);
+    confValue.textContent = data.confidence + '%';
+
+    // Info
+    infoSymptom.textContent = data.symptom || '—';
+    infoAction.textContent = data.action || '—';
+
+    // Top-K
+    topkList.innerHTML = '';
+    if (data.top_k && data.top_k.length) {
+      data.top_k.forEach((item, i) => {
+        const isTop = i === 0;
+        const div = document.createElement('div');
+        div.className = 'topk-item';
+        div.innerHTML = `
+          <div class="topk-name ${isTop ? 'active' : ''}">${item.name}</div>
+          <div class="topk-bar-wrap">
+            <div class="topk-bar-fill ${isTop ? 'active' : ''}" style="width:0%" data-pct="${item.prob}"></div>
+          </div>
+          <div class="topk-pct ${isTop ? 'active' : ''}">${item.prob}%</div>
+        `;
+        topkList.appendChild(div);
+      });
+
+      // Animate bars
+      setTimeout(() => {
+        document.querySelectorAll('.topk-bar-fill').forEach(bar => {
+          bar.style.width = bar.dataset.pct + '%';
+        });
+      }, 200);
+    }
+  }
+
+  // ── History ────────────────────────────────────────────────────────────────
+  function addToHistory(data) {
+    history.unshift(data);
+    if (history.length > 20) history.pop();
+    renderHistory();
+  }
+
+  function renderHistory() {
+    historyGrid.innerHTML = '';
+    history.forEach((item, i) => {
+      const div = document.createElement('div');
+      div.className = 'history-thumb';
+      div.onclick = () => showResult(item);
+      const sev = item.severity || 'healthy';
+      const shortName = item.prediction.replace('-Deficiency', '').replace('-Stress', '');
+      div.innerHTML = `
+        <img src="data:image/jpeg;base64,${item.image_b64}" alt="scan ${i}"/>
+        <div class="history-thumb-badge ${sev}">${shortName}</div>
+      `;
+      historyGrid.appendChild(div);
+    });
+  }
+
+  function clearHistory() {
+    history = [];
+    renderHistory();
+  }
+
+  // ── Utils ──────────────────────────────────────────────────────────────────
+  function hexToRgba(hex, alpha) {
+    const r = parseInt(hex.slice(1,3), 16);
+    const g = parseInt(hex.slice(3,5), 16);
+    const b = parseInt(hex.slice(5,7), 16);
+    return `rgba(${r},${g},${b},${alpha})`;
+  }
+
+  // ── Sensor polling (independent, every 5s) ────────────────────────────────
+  async function fetchSensors() {
+    try {
+      const res = await fetch(getServerBase() + '/api/sensors', { signal: AbortSignal.timeout(4000) });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const d = await res.json();
+      if (d.error) throw new Error(d.error);
+      tileTemp.textContent     = d.temperature !== undefined ? d.temperature.toFixed(1) + ' °C' : '— °C';
+      tileHumidity.textContent = d.humidity    !== undefined ? d.humidity.toFixed(1)    + ' %'  : '— %';
+      tileLight.textContent    = d.light        !== undefined ? d.light                 + ' %'  : '— %';
+    } catch (err) {
+      // silently keep last value — don't spam errors for env sensors
+    }
+    setTimeout(fetchSensors, 5000);
+  }
+  fetchSensors();
+
+  // Auto start hint
+  toast('Enter your server address and click ▶ Start');
+</script>
+</body>
+</html>
